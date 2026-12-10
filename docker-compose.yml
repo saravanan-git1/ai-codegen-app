@@ -1,0 +1,51 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: codegen-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: codegen
+      POSTGRES_PASSWORD: codegen_secret
+      POSTGRES_DB: codegen_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U codegen -d codegen_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: codegen-web-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      DATABASE_URL: postgresql://codegen:codegen_secret@postgres:5432/codegen_db
+      BASE_REPO_PATH: /target-repo
+      GIT_PROVIDER: ${GIT_PROVIDER:-github}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_OWNER: ${GITHUB_OWNER:-}
+      GITHUB_REPO: ${GITHUB_REPO:-}
+      BITBUCKET_TOKEN: ${BITBUCKET_TOKEN:-}
+      BITBUCKET_WORKSPACE: ${BITBUCKET_WORKSPACE:-}
+      BITBUCKET_REPO_SLUG: ${BITBUCKET_REPO_SLUG:-}
+    volumes:
+      # Mount Docker socket so the app can run isolated sandbox containers on the host
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Mount host /tmp so sibling Docker containers share the exact same temp sandbox path
+      - /tmp:/tmp
+      # Mount your local target repository (defaults to ./sample-target-repo if not set)
+      - ${HOST_TARGET_REPO:-./sample-target-repo}:/target-repo
+
+volumes:
+  pgdata:
