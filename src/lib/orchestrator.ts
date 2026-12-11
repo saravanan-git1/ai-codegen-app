@@ -1,6 +1,5 @@
 import * as path from "node:path";
 import { StateGraph, START, END } from "@langchain/langgraph";
-import { ChatOpenAI } from "@langchain/openai";
 import {
   CodeGenAnnotation,
   CodeGenState,
@@ -10,15 +9,16 @@ import {
 import { verifyInDockerSandbox } from "./docker-sandbox";
 import { createPullRequest } from "./git-pr";
 import { checkpointer } from "./checkpointer";
+import { resolveChatModel } from "./llm-provider";
 
 const MAX_RETRIES = 3;
 const BASE_REPO_PATH =
-  process.env.BASE_REPO_PATH?.trim() || path.join(process.cwd(), "sample-target-repo");
-
-const llm = new ChatOpenAI({ model: "gpt-4o", temperature: 0 });
+  process.env.BASE_REPO_PATH?.trim() || path.join(process.cwd(), "sample-java-repo");
 
 async function plannerNode(state: CodeGenState): Promise<Partial<CodeGenState>> {
-  const structuredLlm = llm.withStructuredOutput(PlannerOutputSchema);
+  const { model } = resolveChatModel();
+  const structuredLlm = model.withStructuredOutput(PlannerOutputSchema);
+
   const plan = await structuredLlm.invoke([
     {
       role: "system",
@@ -31,7 +31,8 @@ async function plannerNode(state: CodeGenState): Promise<Partial<CodeGenState>> 
 }
 
 async function writerNode(state: CodeGenState): Promise<Partial<CodeGenState>> {
-  const structuredLlm = llm.withStructuredOutput(WriterOutputSchema);
+  const { model } = resolveChatModel();
+  const structuredLlm = model.withStructuredOutput(WriterOutputSchema);
   const hasHumanFeedback = state.humanFeedback.trim().length > 0;
   const isRetry = state.compilerErrors.length > 0 || hasHumanFeedback;
 
