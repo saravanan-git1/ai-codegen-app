@@ -59,7 +59,28 @@ export async function ensureCheckpointerReady(): Promise<void> {
 
 export async function deleteCheckpointThread(threadId: string): Promise<void> {
   if (getStorageMode() === "postgres") {
-    await (checkpointer as PostgresSaver).deleteThread(threadId);
+    const client = await globalForCheckpointer.__pgPool!.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        "DELETE FROM langgraph.checkpoint_writes WHERE thread_id = $1",
+        [threadId]
+      );
+      await client.query(
+        "DELETE FROM langgraph.checkpoint_blobs WHERE thread_id = $1",
+        [threadId]
+      );
+      await client.query(
+        "DELETE FROM langgraph.checkpoints WHERE thread_id = $1",
+        [threadId]
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
     return;
   }
   // MemorySaver stores checkpoints in-memory keyed by thread_id

@@ -19,7 +19,7 @@ const STACK_CONFIG: Record<TargetStack, { image: string; command: string }> = {
   },
   "java-spring": {
     image: "maven:3.9-eclipse-temurin-21",
-    command: "mvn test -B",
+    command: "mvn test -o -B",
   },
   dotnet: {
     image: "mcr.microsoft.com/dotnet/sdk:10.0",
@@ -49,6 +49,14 @@ export async function verifyInDockerSandbox(
       await fs.writeFile(fullPath, content, "utf-8");
     }
 
+    const volumeArgs: string[] = ["-v", `${sandboxDir}:/workspace`];
+
+    if (stack === "java-spring") {
+      const m2Cache = path.join(os.homedir(), ".m2");
+      await fs.mkdir(m2Cache, { recursive: true });
+      volumeArgs.push("-v", `${m2Cache}:/root/.m2`);
+    }
+
     const dockerArgs = [
       "run",
       "--rm",
@@ -58,8 +66,7 @@ export async function verifyInDockerSandbox(
       "2g",
       "--cpus",
       "2",
-      "-v",
-      `${sandboxDir}:/workspace`,
+      ...volumeArgs,
       "-w",
       "/workspace",
       config.image,
